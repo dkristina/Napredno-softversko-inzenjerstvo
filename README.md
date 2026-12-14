@@ -471,11 +471,15 @@ Za izvršavanja bez instrukcionog fajla, AGENTS.md se ne sme nalaziti u direktor
 
 Za izvršavanja sa instrukcionim fajlom, potrebno je premestiti AGENTS.md iz osnovnog direktorijuma projekta u direktorijum Calculator. Ovu komandu treba izvršiti iz direktorijuma Calculator:
 
+```cmd
 move ..\AGENTS.md .
+```
 
 Nakon izvršavanja eksperimenta, instrukcioni fajl se može vratiti u osnovni direktorijum projekta komandom:
 
+```cmd
 move AGENTS.md ..
+```
 
 ### 17.3. Pokretanje agenata
 
