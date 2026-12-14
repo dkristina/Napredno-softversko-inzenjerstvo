@@ -465,17 +465,17 @@ Na početnoj verziji projekta testovi treba da prođu.
 
 Za eksperiment je potrebno koristiti isti početni kod i isti prompt u sva četiri izvršavanja.
 
-Prompt se nalazi u datoteci `Prompt.txt`, a instrukcioni fajl `AGENTS.md` u osnovnom direktorijumu materijala projekta.
+Prompt se nalazi u datoteci Prompt.txt, a instrukcioni fajl AGENTS.md u osnovnom direktorijumu materijala projekta.
 
-Za izvršavanja bez instrukcionog fajla, `AGENTS.md` ne sme da se nalazi u osnovnom direktorijumu projekta Calculator.
+Za izvršavanja bez instrukcionog fajla, AGENTS.md se ne sme nalaziti u direktorijumu Calculator.
 
-Za izvršavanja sa instrukcionim fajlom potrebno je kopirati ga u direktorijum Calculator:
+Za izvršavanja sa instrukcionim fajlom, potrebno je premestiti AGENTS.md iz osnovnog direktorijuma projekta u direktorijum Calculator. Ovu komandu treba izvršiti iz direktorijuma Calculator:
 
-```cmd
-copy ..\AGENTS.md
-```
+move ..\AGENTS.md .
 
-Ovu komandu treba izvršiti iz direktorijuma `Calculator`.
+Nakon izvršavanja eksperimenta, instrukcioni fajl se može vratiti u osnovni direktorijum projekta komandom:
+
+move AGENTS.md ..
 
 ### 17.3. Pokretanje agenata
 
