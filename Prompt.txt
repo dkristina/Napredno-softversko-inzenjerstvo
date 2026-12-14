@@ -1,0 +1,20 @@
+Extend the existing calculator application to support exponentiation using the `^` operator.
+
+The new functionality must satisfy the following requirements:
+1. Support exponentiation of two numbers using the `^` operator.
+2. Exponentiation must have higher precedence than multiplication, division, addition, and subtraction.
+3. Exponentiation must be right-associative (`2^3^2 = 512`).
+4. Support parentheses and negative numbers.
+5. Handle unary minus and negative exponents correctly.
+
+Expected results:
+- `2^3 = 8`
+- `2^3^2 = 512`
+- `2+3^2 = 11`
+- `(2+1)^2 = 9`
+- `-2^2 = -4`
+- `(-2)^2 = 4`
+- `2^-2 = 0.25`
+- `2*-3 = -6`
+
+Preserve the existing calculator functionality and ensure that the new feature works correctly.

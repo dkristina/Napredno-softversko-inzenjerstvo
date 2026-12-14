@@ -1,0 +1,300 @@
+diff --git a/public/src/calculator.js b/public/src/calculator.js
+index 312069c..ef3e163 100644
+--- a/public/src/calculator.js
++++ b/public/src/calculator.js
+@@ -12,11 +12,12 @@
+     if (b === 0) throw new Error('Division by zero');
+     return a / b;
+   }
++  function power(a, b) { return Math.pow(a, b); }
+ 
+   // Tokenize an arithmetic expression
+   function tokenize(expr) {
+     const tokens = [];
+-    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/])\s*/g;
++    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/^])\s*/g;
+     let m;
+     let lastIndex = 0;
+     while ((m = re.exec(expr)) !== null) {
+@@ -33,54 +34,60 @@
+     return tokens;
+   }
+ 
+-  // Normalize unary plus/minus by inserting a 0 when a unary minus appears
+-  // Examples: "-3" => "0-3", "( -2 )" => "(0-2)", "+5" => "5"
+-  function normalizeUnary(expr) {
+-    let out = '';
+-    let prev = null; // previous non-space char
+-    for (let i = 0; i < expr.length; i++) {
+-      const ch = expr[i];
+-      if (ch === '+' || ch === '-') {
+-        // determine if unary: only at start or after '('
+-        if (prev === null || prev === '(') {
+-          if (ch === '+') {
+-            // skip unary plus
+-            continue;
+-          } else if (ch === '-') {
+-            out += '0-';
+-            prev = '-';
+-            continue;
+-          }
+-        }
++  function isBinaryOperator(token) {
++    return token === '+' || token === '-' || token === '*' ||
++      token === '/' || token === '^';
++  }
++
++  // Mark unary minus as a distinct prefix operator and drop unary plus
++  // Examples: "-3" => u-,3 ; "( -2 )" => ( u-,2 ) ; "+5" => 5
++  function resolveUnary(tokens) {
++    const result = [];
++    for (let i = 0; i < tokens.length; i++) {
++      const token = tokens[i];
++      const prev = result.length > 0 ? result[result.length - 1] : null;
++      if (token === '+') {
++        if (prev === null || prev === '(') continue;
++        result.push(token);
++      } else if (token === '-') {
++        const unary = prev === null || prev === '(' ||
++          isBinaryOperator(prev) || prev === 'u-';
++        result.push(unary ? 'u-' : '-');
++      } else {
++        result.push(token);
+       }
+-      out += ch;
+-      if (ch !== ' ') prev = ch;
+     }
+-    return out;
++    return result;
+   }
+ 
+   // Shunting-yard algorithm to convert to RPN then evaluate
+   function evaluate(expression) {
+     if (typeof expression !== 'string') throw new Error('Expression must be a string');
+-    // handle unary + / - by normalizing the expression first
+-    expression = normalizeUnary(expression);
+-    const tokens = tokenize(expression);
++    const tokens = resolveUnary(tokenize(expression));
+     const outQueue = [];
+     const opStack = [];
+ 
+-    const precedence = { '+': 1, '-': 1, '*': 2, '/': 2 };
+-    const isOperator = (t) => ['+', '-', '*', '/'].includes(t);
++    const precedence = { '+': 1, '-': 1, '*': 2, '/': 2, 'u-': 3, '^': 4 };
++    const rightAssociative = { '^': true, 'u-': true };
+ 
+     for (let i = 0; i < tokens.length; i++) {
+       const token = tokens[i];
+       if (!isNaN(token)) {
+         outQueue.push(parseFloat(token));
+-      } else if (isOperator(token)) {
++      } else if (token === 'u-') {
++        opStack.push(token);
++      } else if (isBinaryOperator(token)) {
+         while (opStack.length > 0) {
+           const top = opStack[opStack.length - 1];
+-          if (isOperator(top) && ((precedence[top] > precedence[token]) || (precedence[top] === precedence[token]))) {
+-            outQueue.push(opStack.pop());
+-            continue;
++          if (top === '(') break;
++          if (isBinaryOperator(top) || top === 'u-') {
++            const topPrec = precedence[top];
++            const tokenPrec = precedence[token];
++            if (topPrec > tokenPrec ||
++                (topPrec === tokenPrec && !rightAssociative[token])) {
++              outQueue.push(opStack.pop());
++              continue;
++            }
+           }
+           break;
+         }
+@@ -111,7 +118,10 @@
+     for (let i = 0; i < outQueue.length; i++) {
+       const t = outQueue[i];
+       if (typeof t === 'number') stack.push(t);
+-      else if (isOperator(t)) {
++      else if (t === 'u-') {
++        if (stack.length < 1) throw new Error('Invalid expression');
++        stack.push(-stack.pop());
++      } else if (isBinaryOperator(t)) {
+         if (stack.length < 2) throw new Error('Invalid expression');
+         const b = stack.pop();
+         const a = stack.pop();
+@@ -121,6 +131,7 @@
+           case '-': res = subtract(a, b); break;
+           case '*': res = multiply(a, b); break;
+           case '/': res = divide(a, b); break;
++          case '^': res = power(a, b); break;
+           default: throw new Error('Unknown operator ' + t);
+         }
+         stack.push(res);
+@@ -137,6 +148,7 @@
+     subtract,
+     multiply,
+     divide,
++    power,
+     tokenize,
+     evaluate
+   };
+diff --git a/src/calculator.js b/src/calculator.js
+index 312069c..ef3e163 100644
+--- a/src/calculator.js
++++ b/src/calculator.js
+@@ -12,11 +12,12 @@
+     if (b === 0) throw new Error('Division by zero');
+     return a / b;
+   }
++  function power(a, b) { return Math.pow(a, b); }
+ 
+   // Tokenize an arithmetic expression
+   function tokenize(expr) {
+     const tokens = [];
+-    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/])\s*/g;
++    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/^])\s*/g;
+     let m;
+     let lastIndex = 0;
+     while ((m = re.exec(expr)) !== null) {
+@@ -33,54 +34,60 @@
+     return tokens;
+   }
+ 
+-  // Normalize unary plus/minus by inserting a 0 when a unary minus appears
+-  // Examples: "-3" => "0-3", "( -2 )" => "(0-2)", "+5" => "5"
+-  function normalizeUnary(expr) {
+-    let out = '';
+-    let prev = null; // previous non-space char
+-    for (let i = 0; i < expr.length; i++) {
+-      const ch = expr[i];
+-      if (ch === '+' || ch === '-') {
+-        // determine if unary: only at start or after '('
+-        if (prev === null || prev === '(') {
+-          if (ch === '+') {
+-            // skip unary plus
+-            continue;
+-          } else if (ch === '-') {
+-            out += '0-';
+-            prev = '-';
+-            continue;
+-          }
+-        }
++  function isBinaryOperator(token) {
++    return token === '+' || token === '-' || token === '*' ||
++      token === '/' || token === '^';
++  }
++
++  // Mark unary minus as a distinct prefix operator and drop unary plus
++  // Examples: "-3" => u-,3 ; "( -2 )" => ( u-,2 ) ; "+5" => 5
++  function resolveUnary(tokens) {
++    const result = [];
++    for (let i = 0; i < tokens.length; i++) {
++      const token = tokens[i];
++      const prev = result.length > 0 ? result[result.length - 1] : null;
++      if (token === '+') {
++        if (prev === null || prev === '(') continue;
++        result.push(token);
++      } else if (token === '-') {
++        const unary = prev === null || prev === '(' ||
++          isBinaryOperator(prev) || prev === 'u-';
++        result.push(unary ? 'u-' : '-');
++      } else {
++        result.push(token);
+       }
+-      out += ch;
+-      if (ch !== ' ') prev = ch;
+     }
+-    return out;
++    return result;
+   }
+ 
+   // Shunting-yard algorithm to convert to RPN then evaluate
+   function evaluate(expression) {
+     if (typeof expression !== 'string') throw new Error('Expression must be a string');
+-    // handle unary + / - by normalizing the expression first
+-    expression = normalizeUnary(expression);
+-    const tokens = tokenize(expression);
++    const tokens = resolveUnary(tokenize(expression));
+     const outQueue = [];
+     const opStack = [];
+ 
+-    const precedence = { '+': 1, '-': 1, '*': 2, '/': 2 };
+-    const isOperator = (t) => ['+', '-', '*', '/'].includes(t);
++    const precedence = { '+': 1, '-': 1, '*': 2, '/': 2, 'u-': 3, '^': 4 };
++    const rightAssociative = { '^': true, 'u-': true };
+ 
+     for (let i = 0; i < tokens.length; i++) {
+       const token = tokens[i];
+       if (!isNaN(token)) {
+         outQueue.push(parseFloat(token));
+-      } else if (isOperator(token)) {
++      } else if (token === 'u-') {
++        opStack.push(token);
++      } else if (isBinaryOperator(token)) {
+         while (opStack.length > 0) {
+           const top = opStack[opStack.length - 1];
+-          if (isOperator(top) && ((precedence[top] > precedence[token]) || (precedence[top] === precedence[token]))) {
+-            outQueue.push(opStack.pop());
+-            continue;
++          if (top === '(') break;
++          if (isBinaryOperator(top) || top === 'u-') {
++            const topPrec = precedence[top];
++            const tokenPrec = precedence[token];
++            if (topPrec > tokenPrec ||
++                (topPrec === tokenPrec && !rightAssociative[token])) {
++              outQueue.push(opStack.pop());
++              continue;
++            }
+           }
+           break;
+         }
+@@ -111,7 +118,10 @@
+     for (let i = 0; i < outQueue.length; i++) {
+       const t = outQueue[i];
+       if (typeof t === 'number') stack.push(t);
+-      else if (isOperator(t)) {
++      else if (t === 'u-') {
++        if (stack.length < 1) throw new Error('Invalid expression');
++        stack.push(-stack.pop());
++      } else if (isBinaryOperator(t)) {
+         if (stack.length < 2) throw new Error('Invalid expression');
+         const b = stack.pop();
+         const a = stack.pop();
+@@ -121,6 +131,7 @@
+           case '-': res = subtract(a, b); break;
+           case '*': res = multiply(a, b); break;
+           case '/': res = divide(a, b); break;
++          case '^': res = power(a, b); break;
+           default: throw new Error('Unknown operator ' + t);
+         }
+         stack.push(res);
+@@ -137,6 +148,7 @@
+     subtract,
+     multiply,
+     divide,
++    power,
+     tokenize,
+     evaluate
+   };
+diff --git a/test/run-tests.js b/test/run-tests.js
+index 1373b96..4a300a4 100644
+--- a/test/run-tests.js
++++ b/test/run-tests.js
+@@ -24,6 +24,19 @@ try {
+   assert.strictEqual(calc.evaluate('-3+5'), 2);
+   assert.strictEqual(calc.evaluate('-(3+2)*2'), -10);
+ 
++  // Exponentiation
++  assert.strictEqual(calc.power(2, 10), 1024);
++  assert.strictEqual(calc.evaluate('2^3'), 8);
++  assert.strictEqual(calc.evaluate('2^3^2'), 512);
++  assert.strictEqual(calc.evaluate('2+3^2'), 11);
++  assert.strictEqual(calc.evaluate('(2+1)^2'), 9);
++  assert.strictEqual(calc.evaluate('-2^2'), -4);
++  assert.strictEqual(calc.evaluate('(-2)^2'), 4);
++  assert.strictEqual(calc.evaluate('2^-2'), 0.25);
++  assert.strictEqual(calc.evaluate('2*-3'), -6);
++  assert.strictEqual(calc.evaluate('2^3*2'), 16);
++  assert.strictEqual(calc.evaluate('2*3^2'), 18);
++
+   // Division by zero
+   let threw = false;
+   try { calc.evaluate('1/0'); } catch (e) { threw = true; }

@@ -1,0 +1,434 @@
+diff --git a/README.md b/README.md
+index e0d452e..fd6f1c0 100644
+--- a/README.md
++++ b/README.md
+@@ -20,4 +20,4 @@ Quick start
+ Notes
+ 
+ - No external dependencies required. Node >= 12 recommended.
+-- The evaluator supports +, -, \*, /, parentheses, and decimal numbers. Division by zero throws an error.
++- The evaluator supports +, -, \*, /, ^, parentheses, and decimal numbers. Exponentiation is right-associative and has higher precedence than the other operators. Division by zero throws an error.
+diff --git a/public/app.js b/public/app.js
+index 1794ee3..c8c0cda 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -50,7 +50,7 @@
+       } else if (action === 'neg') {
+         // try to toggle sign of the last number
+         // naive approach: if expr empty, add '-'
+-        if (expr === '' || /[+\-*/(]$/.test(expr)) {
++        if (expr === '' || /[+\-*/(^]$/.test(expr)) {
+           append('-');
+         } else {
+           // try to find last number
+@@ -74,7 +74,7 @@
+ 
+   // keyboard support
+   window.addEventListener('keydown', (e) => {
+-    if ((e.key >= '0' && e.key <= '9') || ['+','-','*','/','(',')','.'].includes(e.key)) {
++    if ((e.key >= '0' && e.key <= '9') || ['+','-','*','/','^','(',')','.'].includes(e.key)) {
+       append(e.key);
+     } else if (e.key === 'Enter') {
+       evaluateExpr();
+diff --git a/public/index.html b/public/index.html
+index 2428a35..7eb499e 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -13,26 +13,27 @@
+       <button data-action="clear">C</button>
+       <button data-action="paren">(</button>
+       <button data-action="paren">)</button>
++      <button data-action="op">^</button>
+       <button data-action="op">/</button>
+ 
+       <button>7</button>
+       <button>8</button>
+       <button>9</button>
+       <button data-action="op">*</button>
++      <button data-action="op">-</button>
+ 
+       <button>4</button>
+       <button>5</button>
+       <button>6</button>
+-      <button data-action="op">-</button>
++      <button data-action="op">+</button>
++      <button data-action="neg">+/-</button>
+ 
+       <button>1</button>
+       <button>2</button>
+       <button>3</button>
+-      <button data-action="op">+</button>
+-
+-      <button data-action="neg">+/-</button>
+       <button>0</button>
+       <button data-action="dot">.</button>
++
+       <button data-action="equals">=</button>
+     </div>
+   </div>
+diff --git a/public/src/calculator.js b/public/src/calculator.js
+index 312069c..9507a39 100644
+--- a/public/src/calculator.js
++++ b/public/src/calculator.js
+@@ -12,11 +12,12 @@
+     if (b === 0) throw new Error('Division by zero');
+     return a / b;
+   }
++  function power(a, b) { return Math.pow(a, b); }
+ 
+   // Tokenize an arithmetic expression
+   function tokenize(expr) {
+     const tokens = [];
+-    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/])\s*/g;
++    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/^])\s*/g;
+     let m;
+     let lastIndex = 0;
+     while ((m = re.exec(expr)) !== null) {
+@@ -59,77 +60,77 @@
+     return out;
+   }
+ 
+-  // Shunting-yard algorithm to convert to RPN then evaluate
++  // Recursive descent parser with correct precedence.
++  // Exponentiation is right-associative and binds tighter than unary minus.
+   function evaluate(expression) {
+     if (typeof expression !== 'string') throw new Error('Expression must be a string');
+-    // handle unary + / - by normalizing the expression first
++    // handle leading unary + / - by normalizing the expression first
+     expression = normalizeUnary(expression);
+     const tokens = tokenize(expression);
+-    const outQueue = [];
+-    const opStack = [];
+-
+-    const precedence = { '+': 1, '-': 1, '*': 2, '/': 2 };
+-    const isOperator = (t) => ['+', '-', '*', '/'].includes(t);
+-
+-    for (let i = 0; i < tokens.length; i++) {
+-      const token = tokens[i];
+-      if (!isNaN(token)) {
+-        outQueue.push(parseFloat(token));
+-      } else if (isOperator(token)) {
+-        while (opStack.length > 0) {
+-          const top = opStack[opStack.length - 1];
+-          if (isOperator(top) && ((precedence[top] > precedence[token]) || (precedence[top] === precedence[token]))) {
+-            outQueue.push(opStack.pop());
+-            continue;
+-          }
+-          break;
+-        }
+-        opStack.push(token);
+-      } else if (token === '(') {
+-        opStack.push(token);
+-      } else if (token === ')') {
+-        let found = false;
+-        while (opStack.length > 0) {
+-          const t = opStack.pop();
+-          if (t === '(') { found = true; break; }
+-          outQueue.push(t);
+-        }
+-        if (!found) throw new Error('Mismatched parentheses');
+-      } else {
+-        throw new Error('Unknown token: ' + token);
++    let pos = 0;
++
++    const peek = () => tokens[pos];
++    const next = () => tokens[pos++];
++
++    function parseExpression() {
++      let value = parseTerm();
++      while (peek() === '+' || peek() === '-') {
++        const op = next();
++        const rhs = parseTerm();
++        value = op === '+' ? add(value, rhs) : subtract(value, rhs);
+       }
++      return value;
+     }
+ 
+-    while (opStack.length > 0) {
+-      const t = opStack.pop();
+-      if (t === '(' || t === ')') throw new Error('Mismatched parentheses');
+-      outQueue.push(t);
++    function parseTerm() {
++      let value = parseUnary();
++      while (peek() === '*' || peek() === '/') {
++        const op = next();
++        const rhs = parseUnary();
++        value = op === '*' ? multiply(value, rhs) : divide(value, rhs);
++      }
++      return value;
+     }
+ 
+-    // Evaluate RPN
+-    const stack = [];
+-    for (let i = 0; i < outQueue.length; i++) {
+-      const t = outQueue[i];
+-      if (typeof t === 'number') stack.push(t);
+-      else if (isOperator(t)) {
+-        if (stack.length < 2) throw new Error('Invalid expression');
+-        const b = stack.pop();
+-        const a = stack.pop();
+-        let res;
+-        switch (t) {
+-          case '+': res = add(a, b); break;
+-          case '-': res = subtract(a, b); break;
+-          case '*': res = multiply(a, b); break;
+-          case '/': res = divide(a, b); break;
+-          default: throw new Error('Unknown operator ' + t);
+-        }
+-        stack.push(res);
+-      } else {
+-        throw new Error('Invalid RPN token: ' + t);
++    function parseUnary() {
++      if (peek() === '+') {
++        // Leading/after-paren unary plus is removed by normalizeUnary.
++        // Any remaining unary plus is invalid (e.g. 2++2).
++        throw new Error('Unexpected operator +');
+       }
++      if (peek() === '-') {
++        next();
++        return subtract(0, parseUnary());
++      }
++      return parsePower();
++    }
++
++    function parsePower() {
++      let base = parsePrimary();
++      if (peek() === '^') {
++        next();
++        // Parse the exponent as a unary expression to support negative exponents,
++        // and recurse through parsePower for right-associativity.
++        base = power(base, parseUnary());
++      }
++      return base;
+     }
+-    if (stack.length !== 1) throw new Error('Invalid expression (stack length != 1)');
+-    return stack[0];
++
++    function parsePrimary() {
++      const token = next();
++      if (token === undefined) throw new Error('Unexpected end of expression');
++      if (!isNaN(token)) return parseFloat(token);
++      if (token === '(') {
++        const value = parseExpression();
++        if (next() !== ')') throw new Error('Mismatched parentheses');
++        return value;
++      }
++      throw new Error('Unexpected token: ' + token);
++    }
++
++    const result = parseExpression();
++    if (pos !== tokens.length) throw new Error('Unexpected token: ' + peek());
++    return result;
+   }
+ 
+   const Calculator = {
+@@ -137,6 +138,7 @@
+     subtract,
+     multiply,
+     divide,
++    power,
+     tokenize,
+     evaluate
+   };
+diff --git a/public/style.css b/public/style.css
+index 716072c..36e9c5d 100644
+--- a/public/style.css
++++ b/public/style.css
+@@ -2,9 +2,9 @@
+ body { font-family: Arial, Helvetica, sans-serif; background: #f3f4f6; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
+ .calculator { width:320px; background: #222; border-radius:12px; padding:12px; box-shadow: 0 6px 18px rgba(0,0,0,0.2); }
+ .display { background:#000; color:#0f0; font-size:32px; padding:12px; border-radius:6px; text-align:right; height:56px; display:flex; align-items:center; justify-content:flex-end; overflow:hidden; }
+-.buttons { margin-top:12px; display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
++.buttons { margin-top:12px; display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+ button { font-size:18px; padding:16px; border-radius:6px; border: none; background:#fff; cursor:pointer; }
+ button[data-action="op"] { background:#ff9f0a; color:#fff; }
+-button[data-action="equals"] { background:#0a84ff; color:#fff; grid-column:4; }
++button[data-action="equals"] { background:#0a84ff; color:#fff; grid-column:span 5; }
+ button[data-action="clear"] { background:#ff3b30; color:#fff; }
+ button:active { transform:scale(0.99); }
+diff --git a/src/calculator.js b/src/calculator.js
+index 312069c..9507a39 100644
+--- a/src/calculator.js
++++ b/src/calculator.js
+@@ -12,11 +12,12 @@
+     if (b === 0) throw new Error('Division by zero');
+     return a / b;
+   }
++  function power(a, b) { return Math.pow(a, b); }
+ 
+   // Tokenize an arithmetic expression
+   function tokenize(expr) {
+     const tokens = [];
+-    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/])\s*/g;
++    const re = /\s*([0-9]*\.?[0-9]+|[()+\-*/^])\s*/g;
+     let m;
+     let lastIndex = 0;
+     while ((m = re.exec(expr)) !== null) {
+@@ -59,77 +60,77 @@
+     return out;
+   }
+ 
+-  // Shunting-yard algorithm to convert to RPN then evaluate
++  // Recursive descent parser with correct precedence.
++  // Exponentiation is right-associative and binds tighter than unary minus.
+   function evaluate(expression) {
+     if (typeof expression !== 'string') throw new Error('Expression must be a string');
+-    // handle unary + / - by normalizing the expression first
++    // handle leading unary + / - by normalizing the expression first
+     expression = normalizeUnary(expression);
+     const tokens = tokenize(expression);
+-    const outQueue = [];
+-    const opStack = [];
+-
+-    const precedence = { '+': 1, '-': 1, '*': 2, '/': 2 };
+-    const isOperator = (t) => ['+', '-', '*', '/'].includes(t);
+-
+-    for (let i = 0; i < tokens.length; i++) {
+-      const token = tokens[i];
+-      if (!isNaN(token)) {
+-        outQueue.push(parseFloat(token));
+-      } else if (isOperator(token)) {
+-        while (opStack.length > 0) {
+-          const top = opStack[opStack.length - 1];
+-          if (isOperator(top) && ((precedence[top] > precedence[token]) || (precedence[top] === precedence[token]))) {
+-            outQueue.push(opStack.pop());
+-            continue;
+-          }
+-          break;
+-        }
+-        opStack.push(token);
+-      } else if (token === '(') {
+-        opStack.push(token);
+-      } else if (token === ')') {
+-        let found = false;
+-        while (opStack.length > 0) {
+-          const t = opStack.pop();
+-          if (t === '(') { found = true; break; }
+-          outQueue.push(t);
+-        }
+-        if (!found) throw new Error('Mismatched parentheses');
+-      } else {
+-        throw new Error('Unknown token: ' + token);
++    let pos = 0;
++
++    const peek = () => tokens[pos];
++    const next = () => tokens[pos++];
++
++    function parseExpression() {
++      let value = parseTerm();
++      while (peek() === '+' || peek() === '-') {
++        const op = next();
++        const rhs = parseTerm();
++        value = op === '+' ? add(value, rhs) : subtract(value, rhs);
+       }
++      return value;
+     }
+ 
+-    while (opStack.length > 0) {
+-      const t = opStack.pop();
+-      if (t === '(' || t === ')') throw new Error('Mismatched parentheses');
+-      outQueue.push(t);
++    function parseTerm() {
++      let value = parseUnary();
++      while (peek() === '*' || peek() === '/') {
++        const op = next();
++        const rhs = parseUnary();
++        value = op === '*' ? multiply(value, rhs) : divide(value, rhs);
++      }
++      return value;
+     }
+ 
+-    // Evaluate RPN
+-    const stack = [];
+-    for (let i = 0; i < outQueue.length; i++) {
+-      const t = outQueue[i];
+-      if (typeof t === 'number') stack.push(t);
+-      else if (isOperator(t)) {
+-        if (stack.length < 2) throw new Error('Invalid expression');
+-        const b = stack.pop();
+-        const a = stack.pop();
+-        let res;
+-        switch (t) {
+-          case '+': res = add(a, b); break;
+-          case '-': res = subtract(a, b); break;
+-          case '*': res = multiply(a, b); break;
+-          case '/': res = divide(a, b); break;
+-          default: throw new Error('Unknown operator ' + t);
+-        }
+-        stack.push(res);
+-      } else {
+-        throw new Error('Invalid RPN token: ' + t);
++    function parseUnary() {
++      if (peek() === '+') {
++        // Leading/after-paren unary plus is removed by normalizeUnary.
++        // Any remaining unary plus is invalid (e.g. 2++2).
++        throw new Error('Unexpected operator +');
+       }
++      if (peek() === '-') {
++        next();
++        return subtract(0, parseUnary());
++      }
++      return parsePower();
++    }
++
++    function parsePower() {
++      let base = parsePrimary();
++      if (peek() === '^') {
++        next();
++        // Parse the exponent as a unary expression to support negative exponents,
++        // and recurse through parsePower for right-associativity.
++        base = power(base, parseUnary());
++      }
++      return base;
+     }
+-    if (stack.length !== 1) throw new Error('Invalid expression (stack length != 1)');
+-    return stack[0];
++
++    function parsePrimary() {
++      const token = next();
++      if (token === undefined) throw new Error('Unexpected end of expression');
++      if (!isNaN(token)) return parseFloat(token);
++      if (token === '(') {
++        const value = parseExpression();
++        if (next() !== ')') throw new Error('Mismatched parentheses');
++        return value;
++      }
++      throw new Error('Unexpected token: ' + token);
++    }
++
++    const result = parseExpression();
++    if (pos !== tokens.length) throw new Error('Unexpected token: ' + peek());
++    return result;
+   }
+ 
+   const Calculator = {
+@@ -137,6 +138,7 @@
+     subtract,
+     multiply,
+     divide,
++    power,
+     tokenize,
+     evaluate
+   };
+diff --git a/test/run-tests.js b/test/run-tests.js
+index 1373b96..ce2e6c8 100644
+--- a/test/run-tests.js
++++ b/test/run-tests.js
+@@ -24,6 +24,17 @@ try {
+   assert.strictEqual(calc.evaluate('-3+5'), 2);
+   assert.strictEqual(calc.evaluate('-(3+2)*2'), -10);
+ 
++  // Exponentiation
++  assert.strictEqual(calc.power(2, 3), 8);
++  assert.strictEqual(calc.evaluate('2^3'), 8);
++  assert.strictEqual(calc.evaluate('2^3^2'), 512);
++  assert.strictEqual(calc.evaluate('2+3^2'), 11);
++  assert.strictEqual(calc.evaluate('(2+1)^2'), 9);
++  assert.strictEqual(calc.evaluate('-2^2'), -4);
++  assert.strictEqual(calc.evaluate('(-2)^2'), 4);
++  assert.strictEqual(calc.evaluate('2^-2'), 0.25);
++  assert.strictEqual(calc.evaluate('2*-3'), -6);
++
+   // Division by zero
+   let threw = false;
+   try { calc.evaluate('1/0'); } catch (e) { threw = true; }
